@@ -1,0 +1,30 @@
+[build-system]
+requires = ["setuptools>=77"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "batch-shorts-pipeline"
+version = "0.1.0"
+description = "A traceable field-footage to short-video production CLI"
+readme = "README.md"
+license = "MIT"
+license-files = ["LICENSE"]
+authors = [{name = "Batch Shorts Pipeline contributors"}]
+requires-python = ">=3.10"
+dependencies = ["Pillow>=10.1"]
+
+[project.optional-dependencies]
+semantic = ["numpy>=1.24", "sentence-transformers>=6.1", "torch>=2.2", "torchvision"]
+mlx = ["mlx-whisper>=0.4; platform_system == 'Darwin' and platform_machine == 'arm64'"]
+faster = ["faster-whisper>=1.1"]
+test = ["pytest>=8"]
+
+[project.scripts]
+batch-shorts-pipeline = "batch_shorts_pipeline.cli:main"
+bsp = "batch_shorts_pipeline.cli:main"
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]

@@ -1,0 +1,13 @@
+{
+  "id": "01",
+  "script": "script.json",
+  "source_root": "footage",
+  "width": 360, "height": 640, "fps": 25,
+  "shots": [
+    {"source": "footage/lights.mp4", "start": 0.2, "duration": 1.2, "display": "crop", "center": 0.35},
+    {"source": "footage/colors.mp4", "start": 0.4, "duration": 1.2, "display": "fit"}
+  ],
+  "voice": "runs/tempo/01.wav",
+  "music": {"source": "music/bed.wav", "gain_db": -22, "loop": true},
+  "subtitles": "runs/captions/01.ass"
+}
