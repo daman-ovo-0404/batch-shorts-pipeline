@@ -12,7 +12,7 @@ ID = re.compile(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,79}\Z")
 
 
 def read_json(path):
-    return json.loads(Path(path).read_text(encoding="utf-8"))
+    return json.loads(Path(path).read_text(encoding="utf-8-sig"))
 
 
 def save(path, value):
@@ -107,12 +107,11 @@ def complete(directory):
 
 
 def run(*args, cwd=None):
-    result = subprocess.run(
-        [str(x) for x in args], cwd=cwd, check=False, capture_output=True, text=True
-    )
+    result = subprocess.run([str(x) for x in args], cwd=cwd, check=False, capture_output=True)
     if result.returncode:
-        raise ValueError(f"{args[0]} failed: {result.stderr.strip()}")
-    return result.stdout
+        detail = result.stderr.decode("utf-8", errors="replace").strip()
+        raise ValueError(f"{args[0]} failed: {detail}")
+    return result.stdout.decode("utf-8")
 
 
 def probe(path):

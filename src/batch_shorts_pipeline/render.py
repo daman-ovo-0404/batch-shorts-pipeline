@@ -1,5 +1,6 @@
 """Render an explicit shot list at playback speed, then decode the entire output."""
 
+import errno
 import math
 import shutil
 from fractions import Fraction
@@ -194,6 +195,9 @@ def encode(shots, audio, captions, size, fps, length, target, work):
         args.append("-an")
     run(
         *args,
+        # concat uses a microsecond time base; give the muxer the final frame duration.
+        "-r",
+        str(fps),
         "-c:v",
         "libx264",
         "-preset",
@@ -207,6 +211,19 @@ def encode(shots, audio, captions, size, fps, length, target, work):
         target,
         cwd=work,
     )
+
+
+def publish(video, target):
+    try:
+        target.hardlink_to(video)
+    except OSError as exc:
+        # FAT/exFAT volumes cannot publish with a hard link. Keep no-clobber semantics.
+        if exc.errno not in (errno.EPERM, errno.ENOTSUP, errno.ENOSYS) and getattr(
+            exc, "winerror", None
+        ) not in (1, 50):
+            raise
+        with video.open("rb") as src, target.open("xb") as dst:
+            shutil.copyfileobj(src, dst)
 
 
 def render(args):
@@ -306,7 +323,7 @@ def render(args):
                 for p, stamp in source_stamps.items()
             ):
                 raise ValueError("Inputs changed during rendering.")
-            target.hardlink_to(video)
+            publish(video, target)
         save(
             output / "render-record.json",
             {

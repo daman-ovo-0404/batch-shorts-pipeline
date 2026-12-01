@@ -1,6 +1,7 @@
 """Command-line interface for traceable short-video production."""
 
 import argparse
+import os
 import sqlite3
 import sys
 from pathlib import Path
@@ -97,6 +98,11 @@ def parser():
 
 
 def main(argv=None):
+    # Redirected Windows streams otherwise use the local ANSI code page.
+    if sys.platform == "win32" and not os.environ.get("PYTHONIOENCODING"):
+        for stream in (sys.stdout, sys.stderr):
+            if hasattr(stream, "reconfigure") and not stream.isatty():
+                stream.reconfigure(encoding="utf-8", errors=stream.errors)
     args = parser().parse_args(argv)
     try:
         args.func(args)

@@ -49,6 +49,10 @@ flowchart LR
 
 Requires **Python 3.10+** and **FFmpeg / FFprobe** on `PATH` (with `libx264`, AAC, `libass`, and `lut3d`). The core install only pulls in `Pillow`.
 
+On macOS with Homebrew, install `ffmpeg-full` and put `$(brew --prefix ffmpeg-full)/bin` first on `PATH` to enable ASS rendering. On Windows, `choco install ffmpeg -y` supplies both executables. The example below uses a POSIX shell. In PowerShell create the environment with `py -m venv .venv`, activate it with `.\.venv\Scripts\Activate.ps1` and enter each CLI command on one line.
+
+Save manifests as UTF-8 (a BOM is accepted). For Chinese labels, `bsp prepare --font` takes a font **file**, while `bsp subtitle --font` takes the installed **family name**, such as `"Noto Sans CJK SC"`. Install that family on the machine running `render`. MLX Whisper needs an arm64 Python process and Metal. On Windows or Intel/Rosetta Python, use `.[faster]` with `--backend faster-whisper` and a local CTranslate2 model directory.
+
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate

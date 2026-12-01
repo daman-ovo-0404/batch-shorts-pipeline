@@ -49,6 +49,10 @@ flowchart LR
 
 本地装好 **Python 3.10+** 和 **FFmpeg / FFprobe**（需带 `libx264`、AAC、`libass`、`lut3d`）。基础安装除标准库外只依赖 `Pillow`，不下载任何模型权重。
 
+macOS 的 Homebrew 环境可安装 `ffmpeg-full`，并将 `$(brew --prefix ffmpeg-full)/bin` 放在 `PATH` 首位以启用 ASS 字幕。Windows 可用 `choco install ffmpeg -y` 安装 FFmpeg 和 FFprobe。下方示例使用 POSIX shell。在 PowerShell 中用 `py -m venv .venv` 创建环境，用 `.\.venv\Scripts\Activate.ps1` 激活，每条 CLI 命令写在一行。
+
+JSON 清单用 UTF-8 保存，支持 BOM。制作中文联系表时，`bsp prepare --font` 接受字体**文件路径**。生成字幕时，`bsp subtitle --font` 接受渲染机器上已安装的**字体家族名**，如 `"Noto Sans CJK SC"`。MLX Whisper 需要原生 arm64 Python 和 Metal。在 Windows、Intel Mac 或 Rosetta Python 上，可安装 `.[faster]`，选择 `--backend faster-whisper` 并提供本地 CTranslate2 模型目录。
+
 ```sh
 python3 -m venv .venv
 source .venv/bin/activate

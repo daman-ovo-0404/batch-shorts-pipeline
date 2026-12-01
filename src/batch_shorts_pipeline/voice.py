@@ -1,6 +1,7 @@
 """Ingest narration and obtain word timing from a local Whisper backend."""
 
 import difflib
+import platform
 import sys
 
 from .common import (
@@ -93,9 +94,18 @@ def tempo(args):
 
 def load_backend(backend, model, language):
     if backend == "mlx-whisper":
+        if platform.system() != "Darwin" or platform.machine() != "arm64":
+            raise ValueError(
+                "mlx-whisper requires native arm64 Python on an Apple silicon Mac. "
+                "Use --backend faster-whisper and install the faster extra: pip install '.[faster]'"
+            )
         try:
+            import mlx.core as mx
+
+            if not mx.metal.is_available():
+                raise RuntimeError("Metal is unavailable")
             import mlx_whisper
-        except (ImportError, OSError) as exc:
+        except (ImportError, OSError, RuntimeError) as exc:
             raise ValueError(
                 f"mlx-whisper needs Metal on Apple silicon and the mlx extra: pip install '.[mlx]' ({exc})"
             ) from exc
