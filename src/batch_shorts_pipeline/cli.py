@@ -27,6 +27,13 @@ def collection(parser):
     parser.add_argument(
         "--model", type=Path, required=True, help="Local multimodal model directory"
     )
+    parser.add_argument(
+        "--device",
+        choices=["auto", "cpu", "cuda", "mps"],
+        default="auto",
+        help="Auto tries CUDA or Apple MPS with CPU fallback",
+    )
+    parser.add_argument("--batch-size", type=int, default=4, help="Encoder batch size (1–128)")
 
 
 def audio(parser):
@@ -44,8 +51,15 @@ def parser():
     sub = root.add_subparsers(dest="command", required=True)
     p = sub.add_parser("prepare", help="Inventory footage, sample frames and build contact sheets")
     p.add_argument("--source", type=Path, required=True)
-    p.add_argument("--sampling", choices=["representative", "uniform"], default="representative")
-    p.add_argument("--samples", type=int, default=3, help="Frames per clip in uniform mode (1–30)")
+    p.add_argument(
+        "--sampling", choices=["representative", "uniform", "adaptive"], default="representative"
+    )
+    p.add_argument(
+        "--samples",
+        type=int,
+        default=3,
+        help="Uniform count or adaptive frame budget per file (1–30)",
+    )
     p.add_argument("--font", type=Path, help="Optional font file for sheet labels")
     output(p)
     p.set_defaults(func=media.prepare)
@@ -54,12 +68,45 @@ def parser():
     collection(p)
     output(p)
     p.add_argument("--resume", action="store_true", help="Continue a matching SQLite checkpoint")
+    p.add_argument(
+        "--clip-frames",
+        type=int,
+        default=1,
+        help="1 indexes stills. 2–16 groups nearby samples for a video-capable encoder",
+    )
     p.set_defaults(func=semantic.index)
 
     p = sub.add_parser("search", help="Print candidate frames as JSON; inspect original footage")
     collection(p)
     p.add_argument("--index-dir", type=Path, required=True)
-    p.add_argument("--query", required=True)
+    queries = p.add_mutually_exclusive_group(required=True)
+    queries.add_argument("--query", help="One visual description")
+    queries.add_argument("--queries", type=Path, help="JSON items with unique id and query")
+    queries.add_argument(
+        "--manifest",
+        type=Path,
+        nargs="+",
+        help="Check each shot's query inside its source and time range",
+    )
+    p.add_argument(
+        "--exclude-source",
+        type=Path,
+        action="append",
+        default=[],
+        metavar="PATH",
+        help="Omit a known off-brief file or folder. Repeat as needed",
+    )
+    p.add_argument(
+        "--min-margin",
+        type=float,
+        help="Set aside near ties across different sources during collection search",
+    )
+    p.add_argument("--min-score", type=float, help="Drop candidates below this cosine score")
+    p.add_argument(
+        "--require-match",
+        action="store_true",
+        help="Return 2 after printing JSON if any query has no hits. Requires --min-score",
+    )
     p.add_argument("--top", type=int, default=20)
     p.set_defaults(func=semantic.search)
 
@@ -99,7 +146,7 @@ def parser():
 def main(argv=None):
     args = parser().parse_args(argv)
     try:
-        args.func(args)
+        return args.func(args) or 0
     except (
         ValueError,
         OSError,
@@ -111,4 +158,3 @@ def main(argv=None):
     ) as exc:
         print(f"batch-shorts-pipeline: {exc}", file=sys.stderr)
         return 1
-    return 0

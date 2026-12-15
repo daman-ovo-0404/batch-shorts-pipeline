@@ -1,12 +1,17 @@
 """Inventory read-only footage and make time-labelled contact sheets."""
 
 import csv
+import re
 from collections import defaultdict
+from dataclasses import dataclass
 from pathlib import Path
 
 from .common import digest, duration, extra_roots, new_run, probe, run, save, stream
 
 VIDEO = {".mp4", ".mov", ".mxf", ".avi", ".mkv", ".m4v", ".webm", ".mts", ".m2ts"}
+SCENE_THRESHOLD = 0.25
+ANCHORS_PER_SAMPLE = 8
+MAX_ANCHOR_STEP = 0.5
 FIELDS = (
     "relative_path",
     "path",
@@ -41,6 +46,88 @@ def snapshot(root, paths):
             }
         )
     return entries
+
+
+@dataclass
+class _Shot:
+    start: float
+    end: float
+    times: list[float]
+    contrast: float
+
+    @property
+    def center(self):
+        return (self.start + self.end) / 2
+
+
+def _scan_shots(path, index, length, count):
+    # Keep presentation times rather than deriving them from average FPS. FFmpeg
+    # autorotates here and during JPEG extraction. Only cuts and sparse timeline
+    # anchors leave the decoder, even when the source has a high frame rate.
+    # In longer videos retain interior frames of short shots, too.
+    step = min(MAX_ANCHOR_STEP, length / (ANCHORS_PER_SAMPLE * count))
+    report = run(
+        "ffmpeg",
+        "-nostdin",
+        "-v",
+        "error",
+        "-i",
+        path,
+        "-map",
+        f"0:{index}",
+        "-vf",
+        "settb=AVTB,scale=64:36:flags=fast_bilinear,format=rgb24,"
+        f"select='gte(scene,{SCENE_THRESHOLD})+isnan(prev_selected_t)"
+        f"+gte(t-prev_selected_t,{step:.9f})',metadata=print:key=lavfi.scene_score:file=-",
+        "-f",
+        "null",
+        "-",
+    )
+    shots = []
+    for pts, value in re.findall(r"\bpts:\s*(-?\d+).*\nlavfi\.scene_score=([\d.]+)", report):
+        t, score = int(pts) / 1_000_000, float(value)
+        if not 0 <= t < length or (shots and t <= shots[-1].times[-1]):
+            continue
+        if not shots or score >= SCENE_THRESHOLD:
+            if shots:
+                shots[-1].end = t
+                shots[-1].contrast += score
+            shots.append(_Shot(t, length, [], score))
+        shots[-1].times.append(t)
+    if not shots:
+        raise ValueError("Scene scan returned no usable timestamps")
+    return shots
+
+
+def _adaptive_samples(shots, count):
+    # Give each shot a chance before repeating one. Under a tight budget,
+    # favor strong transitions on both sides and spread picks across the clip.
+    slots = {}
+
+    def priority(i):
+        shot = shots[i]
+        if i in slots:
+            return (0, (shot.end - shot.start) / (slots[i] + 1))
+        gap = min((abs(shot.center - shots[j].center) for j in slots), default=1)
+        return (1, gap * (1 + shot.contrast), shot.end - shot.start)
+
+    for _ in range(count):
+        candidates = (i for i, s in enumerate(shots) if slots.get(i, 0) < len(s.times))
+        best = max(candidates, key=priority, default=None)
+        if best is None:
+            break
+        slots[best] = slots.get(best, 0) + 1
+
+    samples = []
+    for i, n in slots.items():
+        shot = shots[i]
+        times = shot.times.copy()
+        for j in range(1, n + 1):
+            target = shot.start + (shot.end - shot.start) * j / (n + 1)
+            t = min(times, key=lambda x: abs(x - target))
+            times.remove(t)
+            samples.append((t, {"shot_start_seconds": shot.start, "shot_end_seconds": shot.end}))
+    return sorted(samples)
 
 
 def sheets(output, frames, font_path):
@@ -126,17 +213,33 @@ def prepare(args):
                 row["error"] = str(exc)
                 errors.append({"path": str(path), "stage": "probe", "error": str(exc)})
                 continue
-            times = (
-                [min(length / 2, 6)]
-                if args.sampling == "representative"
-                else [length * j / (args.samples + 1) for j in range(1, args.samples + 1)]
-            )
-            for j, t in enumerate(times, 1):
+            if args.sampling == "representative":
+                samples = [(min(length / 2, 6), {})]
+            else:
+                samples = [
+                    (length * j / (args.samples + 1), {}) for j in range(1, args.samples + 1)
+                ]
+            if args.sampling == "adaptive":
+                try:
+                    shots = _scan_shots(path, video["index"], length, args.samples)
+                    samples = _adaptive_samples(shots, args.samples)
+                except ValueError as exc:
+                    errors.append(
+                        {
+                            "path": str(path),
+                            "stage": "scene_scan",
+                            "error": str(exc),
+                            "fallback": "uniform",
+                        }
+                    )
+            for j, (t, fields) in enumerate(samples, 1):
                 ident = f"{i:06}_{j:02}"
                 image = Path("frames") / (ident + ".jpg")
                 target = output / image
                 try:
-                    run(
+                    # Preserve the decoded PTS relative to the source start. A seek
+                    # between frames may return an image from beyond a shot's end.
+                    report = run(
                         "ffmpeg",
                         "-nostdin",
                         "-v",
@@ -144,6 +247,8 @@ def prepare(args):
                         "-n",
                         "-ss",
                         f"{t:.6f}",
+                        "-copyts",
+                        "-start_at_zero",
                         "-i",
                         path,
                         "-map",
@@ -151,13 +256,24 @@ def prepare(args):
                         "-frames:v",
                         "1",
                         "-vf",
-                        "scale=512:-2",
+                        "settb=AVTB,metadata=mode=add:key=bsp:value=1,"
+                        "metadata=print:key=bsp:file=-,scale=512:-2",
                         "-q:v",
                         "3",
                         target,
                     )
                     if not target.is_file() or not target.stat().st_size:
                         raise ValueError("No frame at the requested time")
+                    stamp = re.search(r"\bpts:\s*(-?\d+)", report)
+                    if not stamp:
+                        raise ValueError("Missing decoded frame timestamp")
+                    actual = int(stamp[1]) / 1_000_000
+                    if actual != t:
+                        fields["requested_time_seconds"] = t
+                    if "shot_start_seconds" in fields and not (
+                        fields["shot_start_seconds"] <= actual < fields["shot_end_seconds"]
+                    ):
+                        raise ValueError("Decoded frame outside the detected shot")
                     frames.append(
                         dict(
                             entry,
@@ -165,8 +281,9 @@ def prepare(args):
                             image=image.as_posix(),
                             sha256=digest(target),
                             folder=folder,
-                            time_seconds=t,
+                            time_seconds=actual,
                             duration_seconds=length,
+                            **fields,
                         )
                     )
                 except ValueError as exc:
@@ -186,13 +303,18 @@ def prepare(args):
             raise ValueError(f"No usable frames. Inspect {output / 'errors.json'}")
         if before != snapshot(root, sources(root)):
             raise ValueError("Source files changed during prepare.")
-        save(
-            output / "collection.json",
-            {
-                "source": str(root),
-                "sources": before,
-                "sampling": args.sampling,
-                "samples": args.samples,
-            },
-        )
+        collection = {
+            "source": str(root),
+            "sources": before,
+            "sampling": args.sampling,
+            "samples": args.samples,
+        }
+        if args.sampling == "adaptive":
+            collection["adaptive"] = {
+                "version": 1,
+                "scene_threshold": SCENE_THRESHOLD,
+                "anchors_per_sample": ANCHORS_PER_SAMPLE,
+                "max_anchor_step_seconds": MAX_ANCHOR_STEP,
+            }
+        save(output / "collection.json", collection)
     print(f"{len(inventory)} files, {len(frames)} frames, {len(errors)} errors: {output}")

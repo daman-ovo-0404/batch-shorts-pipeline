@@ -225,3 +225,17 @@ def test_timing_and_caption_fingerprints(demo):
     captions.write_text(captions.read_text().replace("Lights on", "Rewritten"))
     cli("render", demo / "shots.json", "--output", run / "bad-captions", error="ASS fingerprint")
     assert not (run / "bad-captions").exists()
+
+
+def test_fractional_cfr_output(demo):
+    plan = read(demo / "shots.json")
+    for key in ("voice", "subtitles", "music"):
+        plan.pop(key, None)
+    plan["fps"] = "30000/1001"
+    manifest = demo / "ntsc.json"
+    manifest.write_text(json.dumps(plan))
+    root = demo / "runs" / "ntsc"
+    cli("render", manifest, "--output", root)
+    record = read(root / "render-record.json")
+    assert record["fps"] == "30000/1001"
+    assert record["frames"] == 72 and record["full_decode"] == "passed"

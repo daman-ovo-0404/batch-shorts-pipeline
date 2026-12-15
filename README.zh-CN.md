@@ -47,7 +47,7 @@ flowchart LR
 
 ## 一分钟离线跑通示例
 
-本地装好 **Python 3.10+** 和 **FFmpeg / FFprobe**（需带 `libx264`、AAC、`libass`、`lut3d`）。基础安装除标准库外只依赖 `Pillow`，不下载任何模型权重。
+本地装好 **Python 3.10+** 和 **FFmpeg / FFprobe 5.1+**（需带 `libx264`、AAC、`libass`、`lut3d`）。基础安装除标准库外只依赖 `Pillow`，不下载任何模型权重。
 
 ```sh
 python3 -m venv .venv
@@ -107,9 +107,9 @@ bsp render shots.json --output runs/review
 
 | 命令 | 做什么 | 主要产物 |
 | :--- | :--- | :--- |
-| `bsp prepare` | 批量探测原片参数，按代表帧或 `--sampling uniform` 均匀抽帧并拼联系表 | `inventory.csv/json`、`frames.json`、`contact_sheets/`、`errors.json` |
-| `bsp index` | 用本地图文模型把帧编码进 SQLite 索引（支持 `--resume` 断点续跑并校验源片一致性） | 可校验的 SQLite 索引 |
-| `bsp search` | 用自然语言检索候选画面，输出原片路径、时间戳与排名 JSON | 标准输出 JSON 候选清单 |
+| `bsp prepare` | 批量探测原片参数，按代表帧、均匀采样或场景变化抽帧并拼联系表 | `inventory.csv/json`、`frames.json`、`contact_sheets/`、`errors.json` |
+| `bsp index` | 本地批量编码单帧或连续多帧，支持 `--resume` 和源片校验 | 可校验的 SQLite 索引 |
+| `bsp search` | 按中文描述批量找画面，或逐镜检查剪辑单中选定的素材和时间段 | 标准输出 JSON 候选清单 |
 | `bsp tempo` | 对单条或整批 `ID.wav` 旁白做 `0.5`–`2.0` 倍保调变速 | 最终语速 WAV + `tempo-record.json` |
 | `bsp transcribe` | 调用本地 Whisper（`faster-whisper` 或 `mlx-whisper`）提取词级时间 | 逐条转写 JSON + 与准稿的差异记录 |
 | `bsp subtitle` | 用准稿原文对齐词级时间并生成字幕质量报告 | `ID.ass` + 逐句报告（标记 `low_match`、`short_duration`） |
@@ -127,6 +127,28 @@ python -m pip install '.[mlx]'      # Apple Silicon（Metal）MLX 格式模型
 ```
 
 配音不绑定任何特定厂商：直接放真人录音 WAV，或用本地 Qwen3-TTS、OpenAI TTS、Edge-TTS 等工具按 `ID.wav` 导出就能接进流水线。
+
+### 从一批文案找画面，再检查选中的镜头
+
+用本地 EmbeddingGemma 2 时，把每句要找的**可见内容**写成一条查询。例如把“这次亮相引发关注”写成“观众围在展台前拍照”。把多条查询放在同一个文件里，模型只需加载一次。
+
+```json
+{"items":[{"id":"01-1","query":"观众围在展台前拍照"},{"id":"01-2","query":"白色样车的仪表特写"}]}
+```
+
+将上面的内容保存为 `queries.json`，把下面的素材和模型路径换成本机目录。
+
+```sh
+bsp prepare --source footage --sampling adaptive --samples 6 --output runs/media
+bsp index --prepared runs/media --model models/image-text --output runs/index
+bsp search --prepared runs/media --model models/image-text --index-dir runs/index \
+  --queries queries.json --top 5
+```
+
+- `adaptive` 多解码一遍视频，优先覆盖不同镜头。默认仍取代表帧。建索引和查询默认每批 4 条，自动选择 CUDA、Apple MPS 或 CPU，内存紧张可设 `--batch-size 1`。给支持视频输入的模型试用 `--clip-frames 3` 时请另建索引。
+- 选完镜头，把对应的 `query` 写进剪辑单的每个 `shot`。把 `--queries queries.json` 换成 `--manifest shots.json`，只检查每个入点到出点之间的采样。多份剪辑单可一次传入。明确不能用的旧素材可用 `--exclude-source` 排除。
+- 两段画面很像，动作方向却相反时，全库检索可以加 `--min-margin`。两个不同文件分数太接近就一起交给 Agent 回看。普通空镜有多条都能用时，建议关闭这项检查。
+- 先用[对照实验](examples/retrieval-check/README.md)在有标注的素材上校准门槛。启用 `--min-score` 和 `--require-match` 后，低分、禁用和没有采样覆盖的镜头会让搜索返回退出码 2。用 `&&` 串接渲染即可在此处停下。直接运行 `render` 仍只做技术校验。相似度无法确认活动年份、型号或完整动作。
 
 ---
 

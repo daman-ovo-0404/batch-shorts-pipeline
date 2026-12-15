@@ -8,7 +8,9 @@ Run `bsp COMMAND --help` for all flags. Paths in a shot manifest are relative to
 bsp prepare --source footage --sampling uniform --samples 3 --output runs/media-v1
 ```
 
-`inventory.csv` and `inventory.json` record paths, size, modification time, stream properties, duration and probe failures. `frames.json` maps each sampled JPEG to a source/time and hash. Sheet paths and frame IDs are in `contact_sheets.json`. Resolve frame and sheet image paths under the prepare run. `errors.json` lists probe and extraction failures, including partial coverage in a successful run. `collection.json` identifies the source tree and sampling settings. The default samples the earlier of the midpoint and six seconds. Uniform sampling places 1–30 frames inside each clip. Set `--font` to an installed font file for source labels in another script.
+`inventory.csv` and `inventory.json` record paths, size, modification time, stream properties, duration and probe failures. `frames.json` maps each sampled JPEG to a source/time and hash. Sheet paths and frame IDs are in `contact_sheets.json`. Resolve frame and sheet image paths under the prepare run. `errors.json` lists probe and extraction failures, including partial coverage in a successful run. `collection.json` identifies the source tree and sampling settings. The default samples the earlier of the midpoint and six seconds. Uniform sampling places 1–30 frames inside each clip. For montages, try `--sampling adaptive --samples 6`. This spends one low-resolution decode pass per video to locate candidate cuts, samples inside those shots and spreads any remaining budget over time. There may be fewer samples than the 1–30 frame budget. If the scan fails, see `stage=scene_scan` and the uniform fallback in `errors.json`. Inspect transitions manually for flashes, fades and missed cuts.
+
+New runs store the decoded presentation time in `time_seconds` and the requested seek in `requested_time_seconds` if it differs. Re-prepare old runs before checking close cut boundaries. Set `--font` to an installed font file for source labels in another script.
 
 ## Optional local visual search
 
@@ -20,7 +22,56 @@ bsp index --prepared runs/media-v1 --model models/image-text --output runs/index
 bsp search --prepared runs/media-v1 --model models/image-text --index-dir runs/index-v1 --query 'colored lights above the stage' --top 8
 ```
 
-Each frame commits a normalized vector to SQLite. Resume verifies the model path and content digest, full frame manifest, frame bytes, source membership, paths, sizes and modification times, vector dimensions and checkpoint positions. Search requires a complete matching index. Re-prepare after a source or sampling change; start a fresh index for a new model. File metadata checks for large camera originals are distinct from the content hashes for model files and sampled images. Search prints JSON containing rank, score, source and requested sample time. Verify selected actions by playing the source.
+Index and search accept `--device auto|cuda|mps|cpu` and `--batch-size 1..128` (default 4). Auto prefers CUDA, then MPS, and retries on CPU if an accelerator fails. An explicitly selected device fails visibly. Reduce the batch size if memory is tight.
+
+Index writes one atomic SQLite transaction per batch. Resume checks model path and bytes, preparation settings, frame manifest, JPEG bytes, source membership and metadata, vector dimensions and checkpoint positions. Re-prepare if the source collection or sampling changes. Start a new index for a new model or grouping. Repeat the original `--clip-frames` setting on resume. Changing batch size is safe.
+
+The default `--clip-frames 1` keeps frame-only indexes compatible. For video-capable models try `--clip-frames 3` (2–16) in a fresh index. Non-overlapping groups stay within a single file and any detected shot boundaries. An isolated frame is indexed as an image. Search reads the grouping from the index. A hit includes a representative frame, the ordered `frame_ids` and `sample_times` when grouped. These are sampled frames without audio. Check the original for motion and context.
+
+### Batch retrieval and shot checks
+
+Use one input mode per invocation. A single `--query` keeps the top-level `hits` array. For `--queries queries.json`, give each item a unique ID and a concrete visual description. The model loads once and repeated descriptions are encoded once.
+
+```json
+{"items":[{"id":"01-1","query":"close-up of blue ripples"},{"id":"02-1","query":"orange rings rotating"}]}
+```
+
+For `--manifest`, give every shot its own visual description. Paths in each plan resolve relative to the plan. Use distinct plan IDs when checking several in one invocation.
+
+```json
+{"id":"01","shots":[{"source":"footage/A.mp4","start":1.2,"duration":2.8,"query":"close-up of blue ripples"}]}
+```
+
+```sh
+bsp search --prepared runs/media-v1 --model models/image-text --index-dir runs/index-v1 \
+  --queries queries.json --top 5
+bsp search --prepared runs/media-v1 --model models/image-text --index-dir runs/index-v1 \
+  --manifest shots.json --top 3
+```
+
+Each result in `results` has an ID, query, status, best unfiltered score and ranked hits. For manifest checks the ID is the plan ID followed by a dot and the one-based shot number. All sample times of a candidate must lie inside that shot's source interval, including the start and excluding the end. One hit provides evidence at the sampled time only.
+
+| Status | Agent action |
+| --- | --- |
+| `candidates` | Inspect the source around the hit before selecting it. |
+| `no_coverage` | No eligible indexed sample. Check the collection, increase sampling or use shorter windows. |
+| `excluded_source` | This shot uses a prohibited source. Replace it. |
+| `ambiguous` | Compare the two files in `review_candidates`. Check the action in motion. |
+| `below_threshold` | Check the query and try another source. The best score is preserved and hits are empty. |
+
+Use `--exclude-source PATH` for each forbidden file or directory in both retrieval and shot checks. CLI paths resolve from the current working directory. The option requires at least one indexed file under each supplied path. Exclusions are per invocation.
+
+When a near tie could reverse the meaning, pass `--min-margin` with `--query` or `--queries`. This compares the best scores from two distinct source files even with `--top 1`. If their difference is smaller than the requested margin, `hits` is empty and both options appear in `review_candidates`. With just one eligible file, `source_margin` is null and this filter has no effect. Skip it for interchangeable shots. A fixed `--manifest` shot has only one source and does not accept this option.
+
+Cosine scores depend on the model, language, grouping and collection. Use the [retrieval check](../../../examples/retrieval-check/README.md) on labeled cases with similar distractors and absent shots. Set `CUTOFF` from a separate calibration set. Omit the threshold during exploration.
+
+```sh
+bsp search --prepared runs/media-v1 --model models/image-text --index-dir runs/index-v1 \
+  --manifest shots.json --min-score "$CUTOFF" --require-match && \
+  bsp render shots.json --output runs/review --protect footage
+```
+
+With `--require-match` the CLI requires `--min-score`, prints the full report, then exits 2 if any result has no hits. Normal searches may return empty hits with exit 0. Invalid input or an incomplete index fails the command. Recheck plans after editing. Direct rendering has no model dependency and performs no visual similarity checks.
 
 ## Audio interchange and transcription
 

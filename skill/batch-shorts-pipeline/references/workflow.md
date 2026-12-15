@@ -6,9 +6,9 @@ Assign one run to the approved script revision. Preserve the reference document 
 
 ## Select a shot for each claim
 
-1. Run `prepare` against each original collection. Read both the inventory and errors. Inspect the sheets and use uniform samples for long clips, moving subjects or action transitions.
-2. If visual search will help, build a local index and query for the requested action or object. Compare several candidates. Watch the original at and around each match; a frame score cannot establish the identity of a product, person, time or event.
-3. Record the script revision, item and sentence, source path, in-point, usable duration, subject position and framing. Include why the shot supports the sentence. Mark coverage gaps; preserve the distinction between plans, prior events and current footage.
+1. Run `prepare` against each original collection. Read both the inventory and errors. Inspect the sheets. Use adaptive sampling for edited montages with short inserts and uniform sampling for uninterrupted action.
+2. Build a local index when available. In one `search --queries` call, ask for visible actions or objects across the batch. Exclude prior events or embargoed material with `--exclude-source` when the brief or provenance identifies them. Compare several candidates and play promising source clips. When two plausible clips differ in a critical action, inspect both in motion. A calibrated `--min-margin` can set aside near ties across files.
+3. Record the script revision, item and sentence, source path, in-point, usable duration, subject position and framing. Include why the shot supports the sentence. Record a shot-level `query` and check selected intervals in one `search --manifest` call. If a check reports `no_coverage`, sample more densely or review that interval directly. For `below_threshold` or `excluded_source`, look for an eligible alternative. Preserve the distinction between plans, prior events and current footage.
 4. Set the crop center by inspecting the actual subject throughout the shot. Use fit for a wide scene whose edges matter. Apply a per-shot LUT only with a known camera profile or other color reference. Check faces, highlights and neutral objects on the exported picture.
 
 ## Bind the voice, words and cut

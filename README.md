@@ -47,7 +47,7 @@ flowchart LR
 
 ## 60-Second Offline Demo
 
-Requires **Python 3.10+** and **FFmpeg / FFprobe** on `PATH` (with `libx264`, AAC, `libass`, and `lut3d`). The core install only pulls in `Pillow`.
+Requires **Python 3.10+** and **FFmpeg / FFprobe 5.1+** on `PATH` (with `libx264`, AAC, `libass`, and `lut3d`). The core install only pulls in `Pillow`.
 
 ```sh
 python3 -m venv .venv
@@ -107,9 +107,9 @@ Run `bsp <command> --help` for full flags, or see [CLI & Data Contracts](skill/b
 
 | Command | What it does | Key outputs |
 | :--- | :--- | :--- |
-| `bsp prepare` | Probes all clips, samples representative or `--sampling uniform` frames, and builds contact sheets | `inventory.csv/json`, `frames.json`, `contact_sheets/`, `errors.json` |
-| `bsp index` | Encodes prepared frames into a local SQLite vector index (supports `--resume` with strict consistency checks) | Resumable SQLite index |
-| `bsp search` | Searches the local index with a text query and prints ranked candidate clips + timestamps as JSON | Ranked candidate list on `stdout` |
+| `bsp prepare` | Probes all clips, samples representative, uniform or adaptive frames, and builds contact sheets | `inventory.csv/json`, `frames.json`, `contact_sheets/`, `errors.json` |
+| `bsp index` | Batch-encodes stills or ordered frame sequences into a local SQLite index (supports `--resume` with strict consistency checks) | Resumable SQLite index |
+| `bsp search` | Searches by text in batches or checks a proposed cut within each shot’s source and timestamps | Ranked candidate list on `stdout` |
 | `bsp tempo` | Adjusts narration speed (`0.5`–`2.0`, pitch-preserved) for one file or an `ID.wav` batch | Final WAVs + `tempo-record.json` |
 | `bsp transcribe` | Extracts word-level timestamps from final-speed WAVs using local Whisper (`faster-whisper` or `mlx-whisper`) | Per-ID transcript JSON + diff vs approved copy |
 | `bsp subtitle` | Force-aligns approved copy onto word timestamps and checks caption quality | `ID.ass` + per-cue QA report (`low_match`, `short_duration`) |
@@ -129,6 +129,26 @@ python -m pip install '.[mlx]'      # Apple Silicon with Metal (MLX models)
 ```
 
 For voiceovers, bring your own recorded WAVs or export `ID.wav` files from any TTS you prefer (local Qwen3-TTS, OpenAI TTS, Edge-TTS, ElevenLabs, etc.).
+
+### Find footage and check proposed cuts
+
+Describe what the camera can see. Save the following as `queries.json` to run both searches with one model load.
+
+```json
+{"items":[{"id":"01-1","query":"people taking photos at the stand"},{"id":"01-2","query":"close-up of a white bike's instrument panel"}]}
+```
+
+```sh
+bsp prepare --source footage --sampling adaptive --samples 6 --output runs/media
+bsp index --prepared runs/media --model models/image-text --output runs/index
+bsp search --prepared runs/media --model models/image-text --index-dir runs/index \
+  --queries queries.json --top 5
+```
+
+- Adaptive sampling spends an extra decode pass on scene changes. The default remains one representative frame. Index and search default to batches of four on CUDA, Apple MPS or CPU. Try `--batch-size 1` on memory-constrained devices. Test `--clip-frames 3` in a separate index with a video-capable model.
+- After selecting clips, put a visual `query` in each shot. Replace `--queries queries.json` with `--manifest shots.json` to check only samples inside each proposed source interval. Pass multiple manifests together. Exclude known off-brief footage with `--exclude-source`.
+- When two near-identical clips could show opposite actions, try `--min-margin` with `--query` or `--queries`. Close calls move into `review_candidates` for source playback. Avoid this filter for interchangeable B-roll.
+- [Calibrate on labeled examples](examples/retrieval-check/README.md). With `--min-score` and `--require-match`, search returns exit code 2 for low scores, excluded sources or missing coverage. Chain render with `&&` to stop on these cases. A standalone render still performs technical checks only. Confirm event, model and action against the originals.
 
 ---
 

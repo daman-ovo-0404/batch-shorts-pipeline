@@ -14,10 +14,16 @@ requires-python = ">=3.10"
 dependencies = ["Pillow>=10.1"]
 
 [project.optional-dependencies]
-semantic = ["numpy>=1.24", "sentence-transformers>=6.1", "torch>=2.2", "torchvision"]
+semantic = [
+    "numpy>=1.24",
+    "sentence-transformers>=6.1",
+    "transformers>=5.19,<6",
+    "torch>=2.6",
+    "torchvision",
+]
 mlx = ["mlx-whisper>=0.4; platform_system == 'Darwin' and platform_machine == 'arm64'"]
 faster = ["faster-whisper>=1.1"]
-test = ["pytest>=8"]
+test = ["pytest>=8", "numpy>=1.24"]
 
 [project.scripts]
 batch-shorts-pipeline = "batch_shorts_pipeline.cli:main"
