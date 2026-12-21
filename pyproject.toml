@@ -7,7 +7,7 @@ name = "batch-shorts-pipeline"
 version = "0.1.0"
 description = "A traceable field-footage to short-video production CLI"
 readme = "README.md"
-license = "MIT"
+license = "LicenseRef-MITNC-1.0"
 license-files = ["LICENSE"]
 authors = [{name = "Batch Shorts Pipeline contributors"}]
 requires-python = ">=3.10"
