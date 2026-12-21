@@ -1,6 +1,6 @@
 # batch-shorts-pipeline
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 把活动、展会、发布会拍回来的一整盘原始素材，加上一批已经定好的准稿，批量做成**可追溯、可复现、不容易串稿**的短视频。
 
@@ -172,4 +172,4 @@ python -m pytest -q
 
 ## 许可证
 
-[MIT](LICENSE)
+本版本采用 [MITNC-1.0](LICENSE)。此前按 MIT 发布的版本仍按原许可证使用；第三方材料沿用各自的许可。
