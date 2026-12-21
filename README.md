@@ -1,6 +1,6 @@
 # batch-shorts-pipeline
 
-[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+[![License: MITNC-1.0](https://img.shields.io/badge/License-MITNC--1.0-red.svg)](LICENSE)
 
 Turn a drive full of raw event, launch, or field footage and a batch of approved scripts into short videos you can actually audit and re-render.
 
@@ -174,4 +174,4 @@ The test suite synthesizes temporary media with FFmpeg, exercises both Whisper a
 
 ## License
 
-[MIT](LICENSE)
+This version uses [MITNC-1.0](LICENSE). Previously released MIT versions remain under their original license. Third-party materials retain their own licenses.
