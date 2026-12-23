@@ -21,7 +21,7 @@ GitHub 上做短视频的工具不少，但大多分两类：要么是把一条�
 
 `batch-shorts-pipeline` 把这套流程里**该确定下来的工程步骤**固化成了本地 CLI，同时把选镜判断和终审留给人（或配合你干活的 Agent）：
 
-- **每个画面都能追回源片**：先批量 `ffprobe` 盘点并生成带源路径与时间码的联系表；素材量太大时，可选本地 EmbeddingGemma 2 建图文索引搜候选，但检索只负责缩范围，选镜前仍回源片看前后动作。
+- **每个画面都能追回源片**：先批量 `ffprobe` 盘点并生成带源路径与时间码的联系表；素材量太大时，可以用本地图文模型建索引、搜候选镜头，但检索只负责缩范围，选镜前仍回源片看前后动作。
 - **字幕永远以你的准稿原文为准**：Whisper 只用来拿词级时间戳，`bsp subtitle` 把准稿强制对齐上去，去标点时自动保留小数点和型号内部符号（如 `Pro-2.5`），并把低匹配度、显示时间过短的句子标进质检报告。
 - **每一步强制新建目录 + 指纹校验**：绝不静默覆盖旧目录；配音、转写和 ASS 字幕都带 SHA-256 指纹，同编号换稿串用会在渲染前直接拦下。
 - **一份 JSON 镜头清单决定成片**：每条镜头写清源片、入点、时长、竖裁中心（`crop`）或模糊底完整展示（`fit`）、以及单镜 `.cube` LUT。渲染完会自动做一遍整片解码校验，通过才写 `render-record.json`。
@@ -29,7 +29,7 @@ GitHub 上做短视频的工具不少，但大多分两类：要么是把一条�
 ```mermaid
 flowchart LR
   Footage[只读原片目录] --> Prepare[bsp prepare<br/>盘点 + 抽帧联系表]
-  Prepare --> Search[可选：bsp index / search<br/>本地 EmbeddingGemma 2]
+  Prepare --> Search[可选：bsp index / search<br/>本地图文模型]
   Prepare --> Shots[JSON 镜头清单]
   Search --> Shots
 
@@ -44,6 +44,11 @@ flowchart LR
 ```
 
 ---
+
+## 先选要跑的流程
+
+- **只跑示例**：装好基础依赖即可。示例用测试音和预写时间戳，不能验证语音识别或语义检索。
+- **用自己的素材做片**：先准备[稿件与配音](#稿件与配音)。要从旁白自动提取词级时间，使用方必须部署本地 Whisper。要用文字搜画面，还必须部署本地图文模型。请先看[模型部署与验收](#模型部署与验收)。
 
 ## 一分钟离线跑通示例
 
@@ -115,10 +120,34 @@ bsp render shots.json --output runs/review
 | `bsp subtitle` | 用准稿原文对齐词级时间并生成字幕质量报告 | `ID.ass` + 逐句报告（标记 `low_match`、`short_duration`） |
 | `bsp render` | 裁切/模糊底适配、可选 LUT、烧录 ASS、混音输出 H.264/AAC 并整片解码 | `ID.mp4` + `render-record.json` |
 
-### 可选本地模型依赖（按需安装）
+## 稿件与配音
+
+**已有定稿**就直接保留原文、顺序、编号和版本。**只有选题**时，由当前 Agent 根据事实材料、受众、条数和时长起草，无需部署写稿模型。可以直接这样交代：
+
+> 根据我提供的活动资料，给第一次看这场活动的人写两条各 20 秒的口播。每条只讲一个看点，附上事实出处和对应镜头。缺证据的内容单列，先给我看草稿，确认后再整理成 script.json。
+
+按[写稿与确认流程](skill/batch-shorts-pipeline/references/workflow.md#draft-and-approve)把草稿单独存为 `draft-v1.md`。负责人确认版本和编号后，只把已确认的条目放进 `script.json`。出处、镜头备注和待核实事项留在稿件记录里，`text` 只放要念的正文。CLI 不会自动写稿、审稿或合成语音。
+
+```json
+{
+  "revision": "v1",
+  "items": [
+    {"id": "01", "title": "开场", "text": "灯光亮起，大门缓缓打开。"},
+    {"id": "02", "title": "调色台", "text": "推起滑杆，舞台从蓝色变成了暖橙色。"}
+  ]
+}
+```
+
+每条必填唯一字符串 `id` 和非空 `text`。保留编号前导零，例如 `"01"` 对应 `narration/01.wav`。标题和版本便于追溯，单改版本号不会触发正文变更检查。
+
+按正文录音或用外部 TTS 导出原速 WAV。首次导入没有配音记录时，逐条听核。改稿后保留旧版，重新确认变动的条目，再更新配音、词级时间、字幕与镜头时长。Whisper 提供时间，字幕以定稿为准。
+
+## 模型部署与验收
+
+**由使用方提供模型权重。** 以下命令只安装运行库。仓库不附权重，CLI 不会代为下载。先回到仓库根目录，在同一个虚拟环境中按需安装。
 
 ```sh
-# 本地多模态以文搜图（EmbeddingGemma 2）
+# 以文搜图（可选）
 python -m pip install '.[semantic]'
 
 # 本地 Whisper 逐词对齐（按你的机器二选一）
@@ -126,7 +155,38 @@ python -m pip install '.[faster]'   # 通用 CPU / CTranslate2 格式模型
 python -m pip install '.[mlx]'      # Apple Silicon（Metal）MLX 格式模型
 ```
 
-配音不绑定任何特定厂商：直接放真人录音 WAV，或用本地 Qwen3-TTS、OpenAI TTS、Edge-TTS 等工具按 `ID.wav` 导出就能接进流水线。
+从模型发布方或内部模型库取得完整模型目录，记录来源与版本，离线机器需提前拷入。表中路径相对于制作目录。把配置、权重等文件直接放在对应的目录下。如果本机已有模型，把命令里的 `--model` 改为该模型目录的绝对路径即可。详见[各后端需要的文件与加载排查](skill/batch-shorts-pipeline/references/cli.md#supply-the-weights)。仓库没有指定已验证的下载地址或权重版本。
+
+| 要用的功能 | 使用方必须准备 | 可以跳过的条件 |
+| --- | --- | --- |
+| 自动转写 | 选一种即可。CPU 用 `[faster]` 和 CTranslate2 格式的多语言 Whisper，放在 `models/whisper-ct2/`。Apple Silicon 可用 `[mlx]` 和 MLX 格式 Whisper，放在 `models/whisper-mlx/` | 已有与最终语速 WAV 一致的[逐词时间文件](skill/batch-shorts-pipeline/references/cli.md#captions) |
+| 以文搜画面 | `[semantic]` 和能在 CPU 上用 Sentence Transformers 同时编码图片与文字的模型，放在 `models/image-text/`。带齐权重、配置、处理器、分词器和模块文件。使用 EmbeddingGemma 2 时，需核对具体版本的[图文输入格式](skill/batch-shorts-pipeline/references/cli.md#optional-local-visual-search)。纯文本模型不适用 | 直接看 `prepare` 生成的联系表并回看原片选镜 |
+
+在制作目录中按需执行下面两组命令。路径都相对于这个目录。只跑一组时，只需准备这一组的输入。
+
+### 验收转写
+
+准备 `script.json` 和 `narration/` 下同编号的真实中文录音。示例把旁白提速至 1.25 倍，再用 CPU 转写，保留原速可用 `--speed 1`。MLX 用户将转写参数换为 `--backend mlx-whisper --model models/whisper-mlx`。
+
+```sh
+bsp tempo --input script.json --audio-dir narration --speed 1.25 --output runs/audio-v1
+bsp transcribe --input script.json --audio-dir runs/audio-v1 --backend faster-whisper --model models/whisper-ct2 --language zh --output runs/words-v1
+bsp subtitle --input runs/words-v1/01.json --output runs/captions-01-v1
+```
+
+检查每个 `runs/words-v1/ID.json` 的 `word_timestamps` 是否非空，对照 `differences` 听核专名和数字。字幕命令只处理 01，其他编号各用新目录。已有外部逐词时间时，跳过转写，把字幕命令的 `--input` 改为对应时间文件，并加上 `--audio runs/audio-v1/01.wav`。
+
+### 验收检索
+
+在 `footage/` 放几段实拍素材，把查询词换成已知存在的画面。索引和搜索要用同一份模型、同一个路径。
+
+```sh
+bsp prepare --source footage --output runs/media-v1
+bsp index --prepared runs/media-v1 --model models/image-text --output runs/index-v1
+bsp search --prepared runs/media-v1 --model models/image-text --index-dir runs/index-v1 --query '舞台灯光' --top 3
+```
+
+检查搜索结果的 `hits` 是否非空，再按时间码回看原片，确认确实找到了目标画面。找不到 `models` 时，先检查当前目录和 `--model` 路径。只建空目录无效。重跑请换新的输出目录。
 
 ---
 

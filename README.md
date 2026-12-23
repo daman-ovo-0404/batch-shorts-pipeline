@@ -21,7 +21,7 @@ Most open-source short-video scripts either chop one podcast into clips or stitc
 
 `batch-shorts-pipeline` separates the deterministic engineering from editorial judgment so you (or your coding agent) can batch-produce short videos without losing track of what came from where:
 
-- **Source footage stays untouched.** Every sampled frame and contact-sheet thumbnail carries its original clip path and timestamp. Optional local visual search (EmbeddingGemma 2) gives you ranked candidates in SQLite—you still check the real clip before locking a cut.
+- **Source footage stays untouched.** Every sampled frame and contact-sheet thumbnail carries its original clip path and timestamp. Optional local visual search gives you ranked candidates in SQLite—you still check the real clip before locking a cut.
 - **Captions always use your approved script.** Whisper only provides word timestamps. `bsp subtitle` aligns your exact copy onto those timestamps, keeps decimals and model tokens intact when stripping punctuation, and flags low-match or too-short cues in a quality report.
 - **Stale revisions fail before render.** Every stage writes to a brand-new run directory (never silently overwriting an earlier take). Audio, transcript, and subtitle SHA-256 fingerprints are checked before FFmpeg runs.
 - **One JSON shot list reproduces the edit.** Each cut declares its source file, in-point, duration, `crop` center or blurred-background `fit`, and optional `.cube` LUT. Only narration gets pitch-preserving `atempo`; video and BGM stay at 1× speed. After encoding, `bsp render` decodes the full MP4 end-to-end before writing `render-record.json`.
@@ -29,7 +29,7 @@ Most open-source short-video scripts either chop one podcast into clips or stitc
 ```mermaid
 flowchart LR
   Footage[Read-only Footage] --> Prepare[bsp prepare<br/>inventory + contact sheets]
-  Prepare --> Search[Optional: bsp index / search<br/>local EmbeddingGemma 2]
+  Prepare --> Search[Optional: bsp index / search<br/>local image/text encoder]
   Prepare --> Shots[JSON Shot Manifest]
   Search --> Shots
 
@@ -44,6 +44,11 @@ flowchart LR
 ```
 
 ---
+
+## Choose your starting point
+
+- **Demo** uses tones and supplied timings. It exercises neither speech recognition nor visual search. Install dependencies before going offline.
+- **Your footage** requires [scripts and narration](#scripts-and-narration). Deploy local Whisper for automatic word timing and a local image/text encoder for semantic search. See [model setup and verification](#model-setup-and-verification).
 
 ## 60-Second Offline Demo
 
@@ -115,12 +120,24 @@ Run `bsp <command> --help` for full flags, or see [CLI & Data Contracts](skill/b
 | `bsp subtitle` | Force-aligns approved copy onto word timestamps and checks caption quality | `ID.ass` + per-cue QA report (`low_match`, `short_duration`) |
 | `bsp render` | Cuts, crops/fits, applies optional LUTs, burns ASS, mixes audio, encodes H.264/AAC, and decodes the full output | `ID.mp4` + `render-record.json` |
 
-### Optional local backends (semantic search & Whisper)
+## Scripts and narration
 
-The CLI stays lightweight by default and never downloads model weights behind your back. Install extras only when you need them:
+**Already approved?** Preserve the exact copy, order, IDs and revision. **Starting from a brief?** Use the current agent to [draft and review](skill/batch-shorts-pipeline/references/workflow.md#draft-and-approve). No additional writing model is needed. For example, ask the agent to do the following.
+
+> Use the event notes to draft two 20-second voiceovers for first-time viewers. Cover one highlight per clip. List sources, suggested shots and unsupported claims separately. Show me the drafts before preparing script.json.
+
+Keep drafts in a separate file such as `draft-v1.md`. Once the editor confirms a revision and IDs, export only approved items to `script.json`. Keep sources and shot notes out of the spoken text. The CLI does not write, approve or voice scripts.
+
+Use [script.json](examples/sample-event/script.json) as a template. Each item requires a unique string `id` and nonempty spoken `text`. Title and revision are metadata. Changing the revision label alone does not trigger a text mismatch.
+
+Record or export original-speed `narration/01.wav`, `narration/02.wav`, etc. Verify unbound recordings by ear. After a rewrite, preserve the previous version, confirm the changed items and update narration, timing, captions and shot lengths. Whisper supplies timing while approved text supplies the captions.
+
+## Model setup and verification
+
+**Operators must supply local weights for each model-backed feature.** The following commands install libraries only. The repository does not ship checkpoints and the CLI does not fetch them. Run from the repository root in the active virtual environment:
 
 ```sh
-# Local multimodal visual search (EmbeddingGemma 2)
+# Optional visual search
 python -m pip install '.[semantic]'
 
 # Local Whisper word timestamps — pick your platform:
@@ -128,7 +145,36 @@ python -m pip install '.[faster]'   # CPU / cross-platform (CTranslate2 models)
 python -m pip install '.[mlx]'      # Apple Silicon with Metal (MLX models)
 ```
 
-For voiceovers, bring your own recorded WAVs or export `ID.wav` files from any TTS you prefer (local Qwen3-TTS, OpenAI TTS, Edge-TTS, ElevenLabs, etc.).
+Obtain complete checkpoints from a model publisher or internal registry. Record the source and version and copy them in before offline use. This repository does not pin a verified download or checkpoint revision. Paths below are relative to your production directory. Use an absolute path to reuse an existing model. See [required files and troubleshooting](skill/batch-shorts-pipeline/references/cli.md#supply-the-weights).
+
+- **Timing** requires one backend. Use multilingual CTranslate2 Whisper in `models/whisper-ct2/` with the faster extra, or MLX Whisper in `models/whisper-mlx/` with the mlx extra on Apple Silicon. For MLX change both `--backend` to `mlx-whisper` and `--model` accordingly. Skip transcription only with [word timings](skill/batch-shorts-pipeline/references/cli.md#captions) matching the final WAV.
+- **Search** requires the semantic extra and a CPU-compatible Sentence Transformers image/text model in `models/image-text/`, including weights, config, processor, tokenizer and modules. For EmbeddingGemma 2, check that the specific export supports [image and text inputs](skill/batch-shorts-pipeline/references/cli.md#optional-local-visual-search). Text-only models cannot index images. For manual selection use contact sheets and source footage instead.
+
+Run each check independently from the production directory.
+
+### Verify transcription
+
+Use `script.json` and real, matching recordings under `narration/`. This example uses Mandarin and 1.25× narration. Change the language to match the audio and use `--speed 1` to keep the original pace.
+
+```sh
+bsp tempo --input script.json --audio-dir narration --speed 1.25 --output runs/audio-v1
+bsp transcribe --input script.json --audio-dir runs/audio-v1 --backend faster-whisper --model models/whisper-ct2 --language zh --output runs/words-v1
+bsp subtitle --input runs/words-v1/01.json --output runs/captions-01-v1
+```
+
+Check nonempty `word_timestamps` in every `runs/words-v1/ID.json`. Review `differences` and compare captions with the audio. Repeat the subtitle step per ID with fresh outputs. For external timings, skip transcription, use the timing file as the subtitle input and add `--audio runs/audio-v1/01.wav` for item 01.
+
+### Verify visual search
+
+Put a few real clips under `footage/`. Replace the stage lighting query with a scene you know is present. Use the same model path for indexing and search.
+
+```sh
+bsp prepare --source footage --output runs/media-v1
+bsp index --prepared runs/media-v1 --model models/image-text --output runs/index-v1
+bsp search --prepared runs/media-v1 --model models/image-text --index-dir runs/index-v1 --query '舞台灯光' --top 3
+```
+
+Check nonempty search `hits` against source clips at their timestamps. For a missing model directory check the working directory and `--model` path. An empty folder cannot load a model. Retry with fresh output directories.
 
 ---
 

@@ -1,5 +1,14 @@
 # From field footage to a review batch
 
+## Draft and approve
+
+Skip drafting for approved copy. Otherwise use the current agent to write the script. No separate writing model is needed.
+
+1. Read the brief and fact sources. Identify the audience, goal, number of videos and seconds per video. Flag missing evidence for names, dates, figures and product claims. Omit unverified details from narration.
+2. Give each item a stable ID and one angle. Write a short opening, a concrete supporting detail and a closing line. Read it aloud against the target duration. List supporting sources, possible shots and open questions separately.
+3. Save drafts separately, for example in `draft-v1.md`. Ask the responsible editor to confirm the exact revision and IDs. Keep unapproved items out of the recording batch. Record the decision alongside the draft.
+4. Export approved items to UTF-8 `script.json` using the [batch format](cli.md#audio-interchange-and-transcription). Only spoken words belong in `text`. Preserve leading zeros in IDs. Keep the previous revision when changing copy. Reconfirm affected lines and rebuild their narration, timing, captions and cut points.
+
 ## Establish the inputs
 
 Assign one run to the approved script revision. Preserve the reference document or export, revision, item order, IDs, titles and exact text. Collect original camera files, facts, target dimensions and duration, pronunciation notes, permitted music, camera/color information and reference cuts. When copy is still in draft, label that state. Record unresolved claims with the source needed to verify each one. Read the reference cut's technical specs, sample several points and listen before describing its voice or music.

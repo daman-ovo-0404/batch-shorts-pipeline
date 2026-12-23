@@ -2,6 +2,38 @@
 
 Run `bsp COMMAND --help` for all flags. Paths in a shot manifest are relative to that manifest. Shell arguments are relative to the working directory. Outputs are separate run directories. `--protect` adds a read-only collection root to any writing command, including when the collection has multiple nested camera folders. Use it for all collections not otherwise supplied as directories. In a render manifest, `source_root` protects the whole tree and requires every shot to come from it. A failed run marked `.incomplete` is ineligible for downstream use. Retry in a new directory. Only an index checkpoint accepts an explicit resume.
 
+## Model preflight
+
+The operator must supply local model files for automatic transcription and semantic search. The synthetic demo tests neither feature. Copying the Skill alone does not install the CLI or models.
+
+### Install the runtime
+
+From the cloned repository root (the folder containing `pyproject.toml`), activate the virtual environment used for `bsp`. Run only the install lines you need. Pick one Whisper backend.
+
+```sh
+python -m pip install '.[faster]'    # CPU, CTranslate2 Whisper
+python -m pip install '.[mlx]'       # Apple Silicon with Metal, MLX Whisper
+python -m pip install '.[semantic]'  # CPU, visual search
+```
+
+### Supply the weights
+
+Get a full export from the model publisher or your internal model registry. Record its source, format and revision. For an offline machine, transfer the complete directory, including files referenced by symlinks. This repository does not pin a verified download or revision.
+
+Switch to the production folder. Timing uses `script.json` and `narration/`. Search uses `footage/`. Place the actual model files directly in the matching directories below, or pass the existing absolute directory to `--model`. Never point to a parent containing several models.
+
+| Feature | Local path | Required format |
+| --- | --- | --- |
+| CPU word timing | `models/whisper-ct2/` | CTranslate2 Whisper with configuration, weights and tokenizer. Use a multilingual model for Chinese. |
+| Apple Silicon word timing | `models/whisper-mlx/` | MLX Whisper with its configuration and weights. Use `--backend mlx-whisper --model models/whisper-mlx`. |
+| Visual search | `models/image-text/` | CPU-compatible Sentence Transformers image/text export with modules, processor, tokenizer, config and weights. |
+
+### Verify each feature independently
+
+- **Timing.** Follow [audio interchange](#audio-interchange-and-transcription) on a small batch of real speech. Set `--language zh` for Mandarin. Inspect each transcript for nonempty `word_timestamps`, compare `differences` with the script and listen against the generated captions. With [external timings](#captions) from the same final WAV, skip Whisper and pass that WAV to `subtitle --audio`.
+- **Search.** Run [prepare](#picture-inventory), then [index and search](#optional-local-visual-search) using a scene you know is present. Check `hits` and watch the matching clips around the returned times. Without this model, review the sheets and original clips manually.
+- **Troubleshooting.** For a missing path, check the working directory and `--model`. For an import error, check the active environment and installed extra. For load failures, check that the export is complete and matches the selected backend. Use fresh output directories for retries.
+
 ## Picture inventory
 
 ```sh
@@ -12,19 +44,24 @@ bsp prepare --source footage --sampling uniform --samples 3 --output runs/media-
 
 ## Optional local visual search
 
-Install the semantic extra and supply an image/text-capable local EmbeddingGemma 2 checkpoint with its processor, tokenizer, weights and Sentence Transformers modules. A text-only encoder cannot index frames.
+Use the same model path for indexing and search. The encoder must accept an image path as `{"image": "frame.jpg"}` and text as a string via `SentenceTransformer.encode`. The CLI requests normalized vectors with `truncate_dim=768` and prefixes queries with `task: search result | query: `. For EmbeddingGemma 2 or another candidate, check the specific export against these requirements before a large run. A text-only encoder cannot index frames.
 
 ```sh
 bsp index --prepared runs/media-v1 --model models/image-text --output runs/index-v1
-bsp index --prepared runs/media-v1 --model models/image-text --output runs/index-v1 --resume
 bsp search --prepared runs/media-v1 --model models/image-text --index-dir runs/index-v1 --query 'colored lights above the stage' --top 8
 ```
 
-Each frame commits a normalized vector to SQLite. Resume verifies the model path and content digest, full frame manifest, frame bytes, source membership, paths, sizes and modification times, vector dimensions and checkpoint positions. Search requires a complete matching index. Re-prepare after a source or sampling change; start a fresh index for a new model. File metadata checks for large camera originals are distinct from the content hashes for model files and sampled images. Search prints JSON containing rank, score, source and requested sample time. Verify selected actions by playing the source.
+If indexing stopped early, rerun the same index command with `--resume`. Each frame commits a normalized vector to SQLite. Resume verifies the model path and content digest, full frame manifest, frame bytes, source membership, paths, sizes and modification times, vector dimensions and checkpoint positions. Search requires a complete matching index. Re-prepare after a source or sampling change; start a fresh index for a new model. File metadata checks for large camera originals are distinct from the content hashes for model files and sampled images. Search prints JSON containing rank, score, source and requested sample time. Verify selected actions by playing the source.
 
 ## Audio interchange and transcription
 
-Batch script format is `{"items":[{"id":"01","title":"Doors open","text":"Lights on."}]}`. IDs are unique across case variants, 1–80 ASCII characters, start alphanumeric, and may contain dots, hyphens and underscores. Match each item to `narration/ID.wav`. An imported WAV can be a recording or the decoded output of any TTS. Preserve original-speed audio and the voice, script revision, generation settings and pronunciation notes.
+Save approved copy in `script.json`. Only `id` and `text` are required for each item. Keep the title and revision for traceability. A revision label alone does not trigger a text mismatch.
+
+```json
+{"revision":"v1","items":[{"id":"01","title":"Doors open","text":"Lights on."}]}
+```
+
+IDs are unique across case variants, 1–80 ASCII characters, start alphanumeric, and may contain dots, hyphens and underscores. Match each item to `narration/ID.wav`. An imported WAV can be a recording or the decoded output of any TTS. Preserve original-speed audio and the voice, script revision, generation settings and pronunciation notes.
 
 For automated imports a producer can write `voice-record.json` beside the WAVs. Its `items` array contains an `id`, exact approved `text` and lowercase hexadecimal `audio_sha256` for each file. The CLI checks all three when the ledger is present. On a first import of unlabeled WAVs it reports that the pairings need listening verification. A hash can identify a recording; it cannot establish what a speaker said.
 
