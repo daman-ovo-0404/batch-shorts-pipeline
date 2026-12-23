@@ -16,11 +16,28 @@ python -m pip install '.[mlx]'       # Apple Silicon with Metal, MLX Whisper
 python -m pip install '.[semantic]'  # CPU, visual search
 ```
 
+For `open() got an unexpected keyword argument 'metadata_errors'`, reinstall `python -m pip install '.[faster]'` from the updated repository root. The CPU extra pins PyAV 16.1.0 because faster-whisper 1.2.1 failed to decode WAV with PyAV 19.1.0. Use a new run directory when retrying.
+
 ### Supply the weights
 
-Get a full export from the model publisher or your internal model registry. Record its source, format and revision. For an offline machine, transfer the complete directory, including files referenced by symlinks. This repository does not pin a verified download or revision.
+Switch to your production directory with the same virtual environment active. For transcription choose **one** of the two Whisper downloads. Download the third model only for visual search. Append `--dry-run` to a download command to preview files and transfer size.
 
-Switch to the production folder. Timing uses `script.json` and `narration/`. Search uses `footage/`. Place the actual model files directly in the matching directories below, or pass the existing absolute directory to `--model`. Never point to a parent containing several models.
+```sh
+python -m pip install "huggingface_hub>=1.0"
+
+# CPU transcription, about 0.5 GB
+hf download Systran/faster-whisper-small --revision 536b0662742c02347bc0e980a01041f333bce120 --local-dir models/whisper-ct2
+
+# Apple Silicon transcription with Metal, about 1.6 GB
+hf download mlx-community/whisper-large-v3-turbo --revision a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb --local-dir models/whisper-mlx
+
+# Visual search, about 1.5 GB
+hf download google/embeddinggemma-2 --revision 914f7f89142e33e77833254d9c9b90c3cef7303b --local-dir models/image-text
+```
+
+These [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli) commands download specific revisions. See the files for [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120) · [mlx-community/whisper-large-v3-turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo/tree/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb) · [google/embeddinggemma-2](https://huggingface.co/google/embeddinggemma-2/tree/914f7f89142e33e77833254d9c9b90c3cef7303b).
+
+To reuse an existing export, point `--model` at the actual directory using an absolute path. For offline use install dependencies first and transfer the complete model directory, including configuration, tokenizers and linked files. Record the model ID and revision when using a different export. Timing uses `script.json` and `narration/`. Search uses `footage/`.
 
 | Feature | Local path | Required format |
 | --- | --- | --- |
@@ -34,6 +51,13 @@ Switch to the production folder. Timing uses `script.json` and `narration/`. Sea
 - **Search.** Run [prepare](#picture-inventory), then [index and search](#optional-local-visual-search) using a scene you know is present. Check `hits` and watch the matching clips around the returned times. Without this model, review the sheets and original clips manually.
 - **Troubleshooting.** For a missing path, check the working directory and `--model`. For an import error, check the active environment and installed extra. For load failures, check that the export is complete and matches the selected backend. Use fresh output directories for retries.
 
+### Reproduce the model checks
+
+The pinned models above were exercised on Apple Silicon with Python 3.12 in separate environments for speech and search. The download commands were checked with `--dry-run` and inference used local copies. These are small functional checks, not accuracy benchmarks.
+
+- **Speech.** Both faster-whisper 1.2.1 with PyAV 16.1.0 and mlx-whisper 0.4.3 returned word times for a short Mandarin TTS recording at 1.25×. Each produced four caption cues. In the CPU run, the transcript contained `黄环` but the generated ASS kept the approved wording `缓缓`. Always check `differences` even when no cue is flagged.
+- **Search.** The CPU run used sentence-transformers 6.1.0, transformers 5.19.0, torch 2.14.1 and torchvision 0.29.1. To repeat it, use the README demo's `runs/inventory` as `--prepared` for both index and search. Query `电视彩条测试图，整齐排列的竖直彩色条纹`. Among the two demo clips, `colors.mp4` ranked first. Resolve the model path from the demo directory.
+
 ## Picture inventory
 
 ```sh
@@ -44,7 +68,7 @@ bsp prepare --source footage --sampling uniform --samples 3 --output runs/media-
 
 ## Optional local visual search
 
-Use the same model path for indexing and search. The encoder must accept an image path as `{"image": "frame.jpg"}` and text as a string via `SentenceTransformer.encode`. The CLI requests normalized vectors with `truncate_dim=768` and prefixes queries with `task: search result | query: `. For EmbeddingGemma 2 or another candidate, check the specific export against these requirements before a large run. A text-only encoder cannot index frames.
+Use the same model path for indexing and search. The encoder must accept an image path as `{"image": "frame.jpg"}` and text as a string via `SentenceTransformer.encode`. The CLI requests normalized vectors with `truncate_dim=768` and prefixes queries with `task: search result | query: `. Test any replacement model against these requirements before a large run. A text-only encoder cannot index frames.
 
 ```sh
 bsp index --prepared runs/media-v1 --model models/image-text --output runs/index-v1

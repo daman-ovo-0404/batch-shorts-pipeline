@@ -155,7 +155,28 @@ python -m pip install '.[faster]'   # 通用 CPU / CTranslate2 格式模型
 python -m pip install '.[mlx]'      # Apple Silicon（Metal）MLX 格式模型
 ```
 
-从模型发布方或内部模型库取得完整模型目录，记录来源与版本，离线机器需提前拷入。表中路径相对于制作目录。把配置、权重等文件直接放在对应的目录下。如果本机已有模型，把命令里的 `--model` 改为该模型目录的绝对路径即可。详见[各后端需要的文件与加载排查](skill/batch-shorts-pipeline/references/cli.md#supply-the-weights)。仓库没有指定已验证的下载地址或权重版本。
+CPU 转写依赖已固定使用 PyAV 16.1.0。旧环境如果报 `metadata_errors` 参数错误，在更新后的仓库根目录重新执行 `python -m pip install '.[faster]'`，再换一个新输出目录重跑。
+
+### 下载模型
+
+进入制作目录，在同一个虚拟环境里运行下方命令。转写选 CPU 或 Apple Silicon 其中一条，只有需要以文搜画面时才下载第三个模型。首次下载前，可在相应命令末尾加 `--dry-run` 查看文件和下载量。
+
+```sh
+python -m pip install "huggingface_hub>=1.0"
+
+# CPU 转写，约 0.5 GB
+hf download Systran/faster-whisper-small --revision 536b0662742c02347bc0e980a01041f333bce120 --local-dir models/whisper-ct2
+
+# Apple Silicon 转写，需要 Metal，约 1.6 GB
+hf download mlx-community/whisper-large-v3-turbo --revision a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb --local-dir models/whisper-mlx
+
+# 图文检索，约 1.5 GB
+hf download google/embeddinggemma-2 --revision 914f7f89142e33e77833254d9c9b90c3cef7303b --local-dir models/image-text
+```
+
+这些命令通过 [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli) 下载固定版本。发布页见 [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120) · [mlx-community/whisper-large-v3-turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo/tree/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb) · [google/embeddinggemma-2](https://huggingface.co/google/embeddinggemma-2/tree/914f7f89142e33e77833254d9c9b90c3cef7303b)。
+
+已有同格式模型时，直接把 `--model` 指向实际模型目录的绝对路径。离线使用时，提前安装依赖并拷贝完整目录，包括配置、分词器和权重。只建空目录或只拷贝一个权重文件无法完成部署。详见[模型文件与加载排查](skill/batch-shorts-pipeline/references/cli.md#supply-the-weights)。
 
 | 要用的功能 | 使用方必须准备 | 可以跳过的条件 |
 | --- | --- | --- |
@@ -163,6 +184,8 @@ python -m pip install '.[mlx]'      # Apple Silicon（Metal）MLX 格式模型
 | 以文搜画面 | `[semantic]` 和能在 CPU 上用 Sentence Transformers 同时编码图片与文字的模型，放在 `models/image-text/`。带齐权重、配置、处理器、分词器和模块文件。使用 EmbeddingGemma 2 时，需核对具体版本的[图文输入格式](skill/batch-shorts-pipeline/references/cli.md#optional-local-visual-search)。纯文本模型不适用 | 直接看 `prepare` 生成的联系表并回看原片选镜 |
 
 在制作目录中按需执行下面两组命令。路径都相对于这个目录。只跑一组时，只需准备这一组的输入。
+
+[查看实测版本和复现方法](skill/batch-shorts-pipeline/references/cli.md#reproduce-the-model-checks)。本仓库的示例视频可以直接测检索。转写请另备有实际说话声的录音或 TTS 配音。
 
 ### 验收转写
 
@@ -174,7 +197,7 @@ bsp transcribe --input script.json --audio-dir runs/audio-v1 --backend faster-wh
 bsp subtitle --input runs/words-v1/01.json --output runs/captions-01-v1
 ```
 
-检查每个 `runs/words-v1/ID.json` 的 `word_timestamps` 是否非空，对照 `differences` 听核专名和数字。字幕命令只处理 01，其他编号各用新目录。已有外部逐词时间时，跳过转写，把字幕命令的 `--input` 改为对应时间文件，并加上 `--audio runs/audio-v1/01.wav`。
+这次 CPU 测试把“缓缓”听成了“黄环”，生成的 ASS 仍按定稿显示“缓缓”。即使字幕质检没有报警，也要检查每个 `runs/words-v1/ID.json` 的 `word_timestamps` 是否非空，对照 `differences` 听核专名和数字。字幕命令只处理 01，其他编号各用新目录。已有外部逐词时间时，跳过转写，把字幕命令的 `--input` 改为对应时间文件，并加上 `--audio runs/audio-v1/01.wav`。
 
 ### 验收检索
 

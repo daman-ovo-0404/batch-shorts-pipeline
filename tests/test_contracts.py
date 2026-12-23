@@ -1,5 +1,6 @@
 import json
 import sys
+import wave
 from pathlib import Path
 from types import SimpleNamespace
 
@@ -100,3 +101,14 @@ def test_audio_interchange_rejects_crossed_recordings_and_copy(tmp_path):
     wav.write_bytes(b"recording two")
     with pytest.raises(ValueError, match="revision mismatch"):
         recordings(args)
+
+
+def test_faster_whisper_decodes_wav_without_weights(tmp_path):
+    audio = pytest.importorskip("faster_whisper.audio")
+    path = tmp_path / "speech.wav"
+    with wave.open(str(path), "wb") as wav:
+        wav.setnchannels(1)
+        wav.setsampwidth(2)
+        wav.setframerate(16000)
+        wav.writeframes(b"\x00\x00" * 1600)
+    assert len(audio.decode_audio(str(path), sampling_rate=16000)) == 1600

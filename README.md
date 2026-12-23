@@ -145,12 +145,35 @@ python -m pip install '.[faster]'   # CPU / cross-platform (CTranslate2 models)
 python -m pip install '.[mlx]'      # Apple Silicon with Metal (MLX models)
 ```
 
-Obtain complete checkpoints from a model publisher or internal registry. Record the source and version and copy them in before offline use. This repository does not pin a verified download or checkpoint revision. Paths below are relative to your production directory. Use an absolute path to reuse an existing model. See [required files and troubleshooting](skill/batch-shorts-pipeline/references/cli.md#supply-the-weights).
+The CPU extra pins PyAV 16.1.0. If an older installation reports an unexpected `metadata_errors` argument, reinstall `python -m pip install '.[faster]'` from the updated repository root and retry in a fresh output directory.
+
+### Download the models
+
+Switch to your production directory with the same virtual environment active. For transcription choose **one** of the two Whisper downloads. Download the third model only for visual search. Append `--dry-run` to a download command to preview files and transfer size.
+
+```sh
+python -m pip install "huggingface_hub>=1.0"
+
+# CPU transcription, about 0.5 GB
+hf download Systran/faster-whisper-small --revision 536b0662742c02347bc0e980a01041f333bce120 --local-dir models/whisper-ct2
+
+# Apple Silicon transcription with Metal, about 1.6 GB
+hf download mlx-community/whisper-large-v3-turbo --revision a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb --local-dir models/whisper-mlx
+
+# Visual search, about 1.5 GB
+hf download google/embeddinggemma-2 --revision 914f7f89142e33e77833254d9c9b90c3cef7303b --local-dir models/image-text
+```
+
+These [Hugging Face CLI](https://huggingface.co/docs/huggingface_hub/en/guides/cli) commands download specific revisions. See the files for [Systran/faster-whisper-small](https://huggingface.co/Systran/faster-whisper-small/tree/536b0662742c02347bc0e980a01041f333bce120) · [mlx-community/whisper-large-v3-turbo](https://huggingface.co/mlx-community/whisper-large-v3-turbo/tree/a4aaeec0636e6fef84abdcbe3544cb2bf7e9f6fb) · [google/embeddinggemma-2](https://huggingface.co/google/embeddinggemma-2/tree/914f7f89142e33e77833254d9c9b90c3cef7303b).
+
+To reuse an existing export, point `--model` at the actual directory using an absolute path. For offline use install dependencies first and transfer the complete model directory, including configuration, tokenizers and linked files. See [required files and troubleshooting](skill/batch-shorts-pipeline/references/cli.md#supply-the-weights).
 
 - **Timing** requires one backend. Use multilingual CTranslate2 Whisper in `models/whisper-ct2/` with the faster extra, or MLX Whisper in `models/whisper-mlx/` with the mlx extra on Apple Silicon. For MLX change both `--backend` to `mlx-whisper` and `--model` accordingly. Skip transcription only with [word timings](skill/batch-shorts-pipeline/references/cli.md#captions) matching the final WAV.
 - **Search** requires the semantic extra and a CPU-compatible Sentence Transformers image/text model in `models/image-text/`, including weights, config, processor, tokenizer and modules. For EmbeddingGemma 2, check that the specific export supports [image and text inputs](skill/batch-shorts-pipeline/references/cli.md#optional-local-visual-search). Text-only models cannot index images. For manual selection use contact sheets and source footage instead.
 
 Run each check independently from the production directory.
+
+See [tested versions and reproduction steps](skill/batch-shorts-pipeline/references/cli.md#reproduce-the-model-checks). The demo clips work for search. Use recorded speech or TTS for transcription.
 
 ### Verify transcription
 

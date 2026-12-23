@@ -15,10 +15,10 @@ Use the installed `batch-shorts-pipeline` CLI (alias `bsp`). Keep camera origina
 
 ## Check local models
 
-The operator supplies the weights. Follow [installation and model checks](references/cli.md#model-preflight) in the same environment as `bsp`. Test only the features needed for this job.
+The operator supplies the weights. Check for existing model directories first. Use the [runtime setup](references/cli.md#install-the-runtime) and [pinned download commands](references/cli.md#supply-the-weights) for missing models in the same environment as `bsp`. Test only the features needed for this job.
 
-- **Word timing.** Deploy CTranslate2 Whisper for `faster-whisper` or MLX Whisper for `mlx-whisper`. Verify word times on real speech at final speed. Matching external timings can replace transcription.
-- **Visual search.** Deploy a local image/text encoder. Build an index, query a known scene and check the returned clips. Without a compatible model, use contact sheets and manual selection.
+- **Word timing.** Use `Systran/faster-whisper-small` with `faster-whisper` on CPU or `mlx-community/whisper-large-v3-turbo` with `mlx-whisper` on Apple Silicon. Verify word times on real speech at final speed. Matching external timings can replace transcription.
+- **Visual search.** Use `google/embeddinggemma-2` with the semantic extra. Build an index, query a known scene and check the returned clips. Without a compatible model, use contact sheets and manual selection.
 - If blocked, name the feature, required format and missing path. Never use demo tones or invented timestamps for real narration.
 
 ## Produce and review

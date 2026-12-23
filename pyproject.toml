@@ -16,7 +16,8 @@ dependencies = ["Pillow>=10.1"]
 [project.optional-dependencies]
 semantic = ["numpy>=1.24", "sentence-transformers>=6.1", "torch>=2.2", "torchvision"]
 mlx = ["mlx-whisper>=0.4; platform_system == 'Darwin' and platform_machine == 'arm64'"]
-faster = ["faster-whisper>=1.1"]
+# faster-whisper 1.2.1 passes metadata_errors to av.open, which fails with PyAV 19.1.
+faster = ["faster-whisper>=1.1", "av==16.1.0"]
 test = ["pytest>=8"]
 
 [project.scripts]
