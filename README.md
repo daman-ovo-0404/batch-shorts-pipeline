@@ -6,7 +6,7 @@ Turn a drive full of raw event, launch, or field footage and a batch of approved
 
 `batch-shorts-pipeline` (CLI alias: `bsp`) is a local FFmpeg production CLI and an [AI Agent Skill](skill/batch-shorts-pipeline/SKILL.md) for Codex, Claude Code, Cursor, and Cindy.
 
-[简体中文](README.zh-CN.md) · [Workflow Guide](skill/batch-shorts-pipeline/references/workflow.md) · [CLI & Data Contracts](skill/batch-shorts-pipeline/references/cli.md)
+[简体中文](README.zh-CN.md) · [Copy the guided prompt](#copy-this-prompt-into-your-agent) · [Workflow Guide](skill/batch-shorts-pipeline/references/workflow.md) · [CLI & Data Contracts](skill/batch-shorts-pipeline/references/cli.md)
 
 ---
 
@@ -44,6 +44,53 @@ flowchart LR
 ```
 
 ---
+
+## Copy this prompt into your agent
+
+Use an agent that can read local files and run terminal commands. The first run needs only the repository link. You can start without installing the Skill, supplying footage or downloading models.
+
+```text
+Walk me through https://github.com/daman-ovo-0404/batch-shorts-pipeline from scratch.
+Run the commands locally. After each step, briefly explain what you did and how
+you checked it. Complete steps 1 and 2 now. Wait for my footage before steps 3–5.
+
+1. Use the existing checkout or clone main. Read README.md and
+   skill/batch-shorts-pipeline/SKILL.md. Check Python 3.10+, FFmpeg and FFprobe.
+   Install the core package in a virtual environment and run bsp --help.
+   Skip model downloads for now.
+
+2. Generate the demo media and run prepare, tempo, subtitle and render as
+   documented. If demo already exists, choose a new demo directory.
+   Give me the local paths to 01.mp4 and render-record.json. Check duration,
+   dimensions and full_decode. Explain what remains untested and wait for my files.
+
+3. Create a production folder outside my read-only footage. Make contact sheets
+   and summarize the available shots. Preserve any approved script verbatim.
+   If I have only a brief, draft one 20-second vertical voiceover using my sources.
+   Separate unsupported claims and shot notes. Wait for approval before saving
+   the new copy to script.json as item 01.
+
+4. Use my recording or my chosen TTS to prepare narration/01.wav. If neither
+   is available, explain what I need to supply. Check for existing models and
+   follow the README to set up one Whisper backend if needed. Transcribe the
+   final-speed WAV and align captions to the approved text. Flag differences
+   and give me the timestamps to listen to again.
+
+5. Select shots from the contact sheets. For a large collection, set up the
+   image/text model and use index and search to find candidates. Watch the
+   source clips, match shots to sentences and write shots.json. Render one
+   9:16 review cut. Give me 01.mp4, the shot list, caption report and decode
+   record. Wait for my review before producing a batch.
+
+If blocked, identify the failed step, exact error and what is needed next.
+Never substitute demo audio or invented timings for real speech. Do not publish.
+```
+
+**A successful first run** gives you a 2.4-second, 360×640 vertical clip. The test pattern cuts to color bars, the captions read “Lights on” and “Doors open”, and the record says `"full_decode": "passed"`. Expect test tones. Speech recognition and visual search need separate checks.
+
+Here’s how to continue with your own footage and brief.
+
+> My clips are in `footage/` and my notes are in `brief.md` in the current folder. Continue with step 3. Write 20 seconds for a first-time visitor about one detail worth seeing at the entrance. Show me the draft and matching frames first. I’ll record the narration after approval.
 
 ## Choose your starting point
 
@@ -216,9 +263,7 @@ mkdir -p .claude/skills && cp -R skill/batch-shorts-pipeline .claude/skills/
 mkdir -p .cursor/skills && cp -R skill/batch-shorts-pipeline .cursor/skills/
 ```
 
-Open a new session and ask:
-
-> "Use `batch-shorts-pipeline` to inventory `./raw_footage`, build contact sheets, and put together one review cut for item `01` in `script.json`."
+Once installed, open a new session and use the [guided prompt](#copy-this-prompt-into-your-agent).
 
 ---
 

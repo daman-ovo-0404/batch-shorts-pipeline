@@ -6,7 +6,7 @@
 
 `batch-shorts-pipeline`（短命令：`bsp`）既是一套基于 FFmpeg 的本地命令行工具，也自带一套可直接装进 Codex、Claude Code、Cursor、Cindy 的 [AI Agent Skill](skill/batch-shorts-pipeline/SKILL.md)。
 
-[English](README.md) · [制作与审看流程](skill/batch-shorts-pipeline/references/workflow.md) · [命令与数据格式](skill/batch-shorts-pipeline/references/cli.md)
+[复制上手提示词](#复制给-agent-的上手提示词) · [English](README.md) · [制作与审看流程](skill/batch-shorts-pipeline/references/workflow.md) · [命令与数据格式](skill/batch-shorts-pipeline/references/cli.md)
 
 ---
 
@@ -44,6 +44,51 @@ flowchart LR
 ```
 
 ---
+
+## 复制给 Agent 的上手提示词
+
+把下面整段发给能读写本地文件、运行终端命令的 Agent。第一次只需要仓库链接，不用先装 Skill、准备素材或下载模型。
+
+```text
+请带我从零跑通 https://github.com/daman-ovo-0404/batch-shorts-pipeline
+
+请直接在本机执行，每步用一句话告诉我做了什么、怎么判断成功。
+先完成第 1、2 步。等我提供自己的素材后，再继续第 3 到 5 步。
+
+1. 装好工具。已有仓库就直接使用，否则克隆 main 分支。
+   阅读 README.zh-CN.md 和 skill/batch-shorts-pipeline/SKILL.md。
+   检查 Python 3.10+、FFmpeg 和 FFprobe，在独立虚拟环境安装基础依赖。
+   运行 bsp --help 确认能用。先不下载模型。
+
+2. 跑自带示例。按 README 生成测试素材，依次运行 prepare、tempo、
+   subtitle、render。若 demo 已存在，换一个新的示例目录，不覆盖已有结果。
+   给我 01.mp4 和 render-record.json 的本地路径，核对时长、分辨率
+   和 full_decode。告诉我还没测到哪些功能，然后等我提供素材。
+
+3. 换成我的素材。在原片目录之外新建制作目录，保持原片只读。
+   先做联系表，告诉我拍到了哪些画面。已有定稿就保留原文。
+   只有选题时，根据我提供的资料写一条约 20 秒的竖屏口播，
+   把待核实的说法和镜头建议单列。等我确认后再写入 script.json，编号用 01。
+
+4. 做配音和字幕。用我的录音或我指定的 TTS 生成 narration/01.wav。
+   如果缺配音，告诉我该补什么。按 README 先检查本机已有模型，
+   再按需部署一种 Whisper 后端。用最终语速的旁白转写，按定稿生成字幕，
+   把识别差异和需要复听的位置列给我。
+
+5. 出第一条审看片。先看联系表，素材多时按 README 部署图文检索模型，
+   用 index 和 search 找候选。回看原片，逐句选镜并写 shots.json。
+   渲染一条 9:16 的 01.mp4，交付视频、镜头清单、字幕质检和解码记录。
+   等我看完样片，再决定是否批量制作。
+
+遇到卡点，告诉我哪一步失败、具体报错和下一步需要什么。
+不要拿示例音频或虚构的时间戳代替真实配音，不要自动发布。
+```
+
+**第一次跑通的标志**是看到一条 2.4 秒、360×640 的竖屏测试片，画面从测试图切到彩条，字幕依次显示“Lights on”和“Doors open”，记录里有 `"full_decode": "passed"`。听到的是测试音。真实转写和语义检索要另行验证。
+
+看完测试片后，把下面的路径换成自己的文件位置，再发给 Agent。
+
+> 原片在当前目录的 `footage/`，活动资料是 `brief.md`。继续第 3 步。给第一次来的人写一条 20 秒口播，只讲进场后最值得看的一个细节。先给我看稿子和对应画面，确认后我来录音。
 
 ## 先选要跑的流程
 
@@ -228,9 +273,7 @@ mkdir -p .claude/skills && cp -R skill/batch-shorts-pipeline .claude/skills/
 mkdir -p .cursor/skills && cp -R skill/batch-shorts-pipeline .cursor/skills/
 ```
 
-新开一个会话后直接说：
-
-> “用 `batch-shorts-pipeline` 盘点一下 `./raw_footage`，先按 `script.json` 里的 `01` 号稿出一条审看片。”
+安装后，新开会话，复制上面的[上手提示词](#复制给-agent-的上手提示词)即可。
 
 ---
 
